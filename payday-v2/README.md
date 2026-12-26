@@ -14,7 +14,7 @@ Original black-and-gold Telegram Mini App. Separate from the existing marketplac
 ## Local testing
 
 ```sh
-pip install -r requirements.txt
+pip install -r requirements-dev.txt
 python -m unittest -v test_server
 python -m uvicorn server:app --host 127.0.0.1 --port 8080
 ```

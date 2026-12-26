@@ -1,0 +1,25 @@
+name: PAYDAY v2 checks
+on:
+  push:
+    paths: ['payday-v2/**', '.github/workflows/payday-v2.yml']
+  pull_request:
+    paths: ['payday-v2/**', '.github/workflows/payday-v2.yml']
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: payday-v2
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: pip install -r requirements-dev.txt
+      - run: python -m unittest -v test_server
+      - run: node --check miniapp/app.js && node --check miniapp/live.js

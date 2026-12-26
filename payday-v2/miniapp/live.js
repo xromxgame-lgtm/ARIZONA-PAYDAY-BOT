@@ -45,10 +45,15 @@
   drawServerList=function(){const q=$("serverSearch").value.trim().toLowerCase();$("serverList").replaceChildren();names.filter(([n,name])=>!q||name.toLowerCase().includes(q)||String(n)===q).forEach(([n,name])=>{const b=document.createElement("button");b.className="server-option"+(n===state.server?" selected":"");b.textContent=name;b.onclick=async()=>{let previous=state.server;state.server=n;try{await persist();$("serverDialog").close();render();await loadFeed();toast("Сервер сохранён")}catch(e){state.server=previous;toast(e.message)}};$("serverList").append(b)})};
   $("serverSearch").oninput=drawServerList;
   async function loadFeed(){
-    try{const entries=await api("events");$("feed").replaceChildren();
-      if(!entries.length){$("feed").textContent="Подтверждённых событий пока нет.";return}
-      entries.forEach(item=>{const row=document.createElement("div"),date=document.createElement("small"),msg=document.createElement("div");row.className="eventline";date.textContent=(labels[item.category]?.[0]||"Событие")+" · "+new Date(item.at).toLocaleString("ru-RU");msg.textContent=item.message;row.append(date,msg);$("feed").append(row)})}
-    catch(e){$("feed").textContent=e.message}
+    try {
+      const entries=await api("events");
+      for (const [id,rows] of [["feed",entries],["homeFeed",entries.slice(0,2)]]) {
+        const target=$(id);target.replaceChildren();
+        if(!rows.length){target.textContent="Подтверждённых событий пока нет.";continue}
+        rows.forEach(item=>{const row=document.createElement("div"),date=document.createElement("small"),msg=document.createElement("div");row.className="eventline";date.textContent=(labels[item.category]?.[0]||"Событие")+" · "+new Date(item.at).toLocaleString("ru-RU");msg.textContent=item.message;row.append(date,msg);target.append(row)});
+      }
+    } catch(e){$("feed").textContent=e.message;$("homeFeed").textContent=e.message}
+
   }
   $("refreshFeed").onclick=loadFeed;await loadFeed();
   $("spin").onclick=async()=>{

@@ -9,6 +9,8 @@ from urllib.parse import urlencode
 from concurrent.futures import ThreadPoolExecutor
 import server
 from fastapi import HTTPException
+from fastapi.testclient import TestClient
+from unittest.mock import patch
 
 class BackendTests(unittest.TestCase):
     def setUp(self):
@@ -43,6 +45,21 @@ class BackendTests(unittest.TestCase):
             self.assertIn(state["balance"],server.PRIZES)
             server.award(conn,123,1000000+server.COOLDOWN_MS)
             self.assertEqual(len(server.data(conn,123)["history"]),2)
+    def test_http_api(self):
+        with patch.object(server,"TOKEN","test-token"), patch.object(server,"ADMIN_IDS",{555}), patch.object(server,"INGEST_KEY","test-key"), patch.object(server,"send_message",return_value=True), TestClient(server.app) as client:
+            self.assertEqual(client.get("/health").status_code,200)
+            self.assertEqual(client.get("/api/state").status_code,401)
+            headers={"X-Telegram-Init-Data":self.sign()}
+            self.assertEqual(client.get("/api/state",headers=headers).status_code,200)
+            self.assertEqual(client.put("/api/profile",headers=headers,json={"nick":"Test_User","uid":"123","server":32,"filters":{"payday":True}}).status_code,200)
+            self.assertEqual(client.post("/api/spin",headers=headers).status_code,200)
+            self.assertEqual(client.post("/api/spin",headers=headers).status_code,429)
+            event={"source_id":"verified-one","server":32,"category":"payday","message":"Test"}
+            self.assertEqual(client.post("/api/admin/events",headers=headers,json=event).status_code,403)
+            self.assertEqual(client.post("/api/ingest",json=event).status_code,403)
+            out=client.post("/api/ingest",headers={"X-Ingest-Key":"test-key"},json=event)
+            self.assertEqual(out.json()["sent"],1)
+            self.assertEqual(client.get("/api/events",headers=headers).json()[0]["message"],"Test")
     def test_event_deduplication(self):
         e=server.Event(source_id="test",server=32,category="payday",message="Тест")
         self.assertFalse(server.publish(e)["duplicate"])
