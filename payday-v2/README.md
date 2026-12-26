@@ -53,3 +53,7 @@ Events are persisted before delivery. The response includes counts of sent and f
 ## Branding
 
 See GROUP.md. Use the wolf avatar, original GL visual language and approved group identity. Post actual updates only after confirming group and administrator access.
+
+### Group setup
+
+Once the existing group is identified and bot access verified, run `python configure_group.py` (read-only dry run). With the owner's intention confirmed, `python configure_group.py --apply` applies title, description and avatar. Add `--pin` once for the welcome post; `--topics` only for a forum with no existing duplicate topics. The script verifies the exact existing bot and permissions before mutating the existing group. It never deletes or creates a replacement group. Topic creation and pinning must not be blindly retried after a partial failure.
