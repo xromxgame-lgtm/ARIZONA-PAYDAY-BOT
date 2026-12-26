@@ -1,0 +1,55 @@
+# ARZ GOLDLINE PAYDAY 2.0
+
+Original black-and-gold Telegram Mini App. Separate from the existing marketplace and legacy MoonLoader Lua client.
+
+## What is implemented
+
+- Mobile interface, GOLDLINE wolf, animation, navigation, 36 numbered servers, snowfall toggle.
+- Telegram WebApp initData signature verification (no initDataUnsafe trust).
+- Server-side profile, event subscriptions and GL balance in SQLite.
+- Free spin (internal points only; no real-money prizes), server randomness and atomic 15-minute cooldown.
+- Admin-only event publication, ingestion API with a separate key, duplicate suppression, filtered bot DMs and optional group delivery.
+- Existing Lua script stays unchanged. No new polling consumer or webhook change.
+
+## Local testing
+
+```sh
+pip install -r requirements.txt
+python -m unittest -v test_server
+python -m uvicorn server:app --host 127.0.0.1 --port 8080
+```
+
+The static owner-only Sites preview is intentionally offline, uses browser storage and does **not** connect to Telegram. The production server requires Telegram initData and refuses real operations outside the bot. A user must launch/start the bot before Telegram will accept DMs.
+
+## Deploy to an independent service
+
+Set the build root to `payday-v2/` on the reviewed branch. Use a durable volume mounted at `/data` and set:
+
+| Variable | Purpose |
+|---|---|
+| PAYDAY_BOT_TOKEN | Existing token for @payday_arz_bot; keep in a secret store, never Git |
+| PAYDAY_DB_PATH | /data/payday.sqlite3 |
+| PAYDAY_ADMIN_IDS | Comma-separated owner/admin Telegram numeric IDs |
+| PAYDAY_INGEST_KEY | Optional independently generated secret for trusted PAYDAY sources |
+| PAYDAY_GROUP_ID | Optional exact group ID after ownership and bot posting rights are verified |
+| PAYDAY_WEBAPP_URL | Public HTTPS deployment URL, only for the one-time setup script |
+
+Set the public service URL and check `/health`. When it is ready and the owner's token is confirmed, run `python configure_bot.py` from an authorized environment with the same token and public HTTPS URL. The script checks bot identity before changes, sets brand name, descriptions and mini app menu. It does not touch polling or webhook. The existing /start handler is preserved; the global chat menu opens the web app.
+
+No live token, production database, actual group ID, topic configuration or PAYDAY feed has been verified. Do not deploy against an unrelated bot or replace an active Railway service.
+
+## Event source
+
+Use the owner's admin panel to publish an observed report, or configure a trusted game-client bridge to submit JSON to `POST /api/ingest`, authenticated via `X-Ingest-Key`. Example schema (illustrative only — do not send sample as a live event):
+
+```json
+{"source_id":"unique-real-report-id","server":32,"category":"payday","message":"Verified PAYDAY report"}
+```
+
+The source must supply a stable unique ID, genuine server and only confirmed event content. Categories: payday, business, auction, discount. The legacy client currently sends to Telegram directly; transition to the ingestion endpoint is a separate integration step. The server does not guess a server, synthesize reports or claim continuous game monitoring.
+
+Events are persisted before delivery. The response includes counts of sent and failed DMs and group send status. Unsuccessful sends are not automatically retried in this version; add a persistent delivery queue before high-volume production. No auto-grant of real gifts or paid VIP access.
+
+## Branding
+
+See GROUP.md. Use the wolf avatar, original GL visual language and approved group identity. Post actual updates only after confirming group and administrator access.

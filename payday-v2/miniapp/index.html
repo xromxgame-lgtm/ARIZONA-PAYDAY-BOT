@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0b0b0d">
+<title>ARZ GOLDLINE PAYDAY</title>
+<meta name="description" content="ARZ GOLDLINE PAYDAY — серверы, события и клуб GOLDLINE.">
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<link rel="stylesheet" href="style.css">
+<script defer src="app.js"></script>
+<script defer src="live.js"></script>
+</head>
+<body>
+<div id="snow" aria-hidden="true"></div>
+<div class="shell">
+<header class="top">
+  <div class="brand"><div class="crest" aria-hidden="true">G<span>L</span></div><div><b>ARZ <em>GOLDLINE</em></b><small>PAYDAY</small></div></div>
+  <button class="iconbutton" data-page="settings" aria-label="Настройки">⚙</button>
+</header>
+<div class="preview" id="preview">ПРЕДПРОСМОТР · данные на этом устройстве</div>
+<main id="main">
+<section class="screen active" data-screen="home">
+  <div class="greeting"><div><p class="overline">ЛИЧНЫЙ ЦЕНТР</p><h1 id="hello">Добро пожаловать</h1></div><button class="avatar" data-page="profile" id="avatar">GL</button></div>
+  <div class="hero">
+    <div class="hero-content"><div class="hero-tag"><span class="diamond">◆</span> GOLDLINE CLUB</div><h2>Твой сервер.<br><em>Твой момент.</em></h2><p>Будь в курсе каждого PAYDAY.</p><button class="gold" data-page="payday">Открыть PAYDAY <span>›</span></button></div>
+  </div>
+  <div class="quickstats"><button data-page="profile"><div class="stat-icon">◆</div><div><small>Баланс GL</small><b id="homeBalance">0 <em>GL</em></b></div></button><button data-page="payday"><div class="stat-icon">▤</div><div><small>Мой сервер</small><b id="homeServer">Не выбран</b></div></button></div>
+  <div class="section-head"><h2>Твои возможности</h2></div>
+  <div class="features">
+  <button class="feature" data-page="payday"><div class="feature-icon gold-icon">◷</div><div><b>PAYDAY</b><small>События и подписки</small></div><span>›</span></button>
+  <button class="feature" data-page="wheel"><div class="feature-icon">◉</div><div><b>Колесо GOLDLINE</b><small>Бесплатное вращение</small></div><span>›</span></button>
+  <button class="feature" data-page="club"><div class="feature-icon">♛</div><div><b>GOLDLINE CLUB</b><small>Привилегии и бонусы</small></div><span>›</span></button>
+  </div>
+  <div class="section-head"><h2>Последние события</h2><button class="text-button" data-page="payday">Все</button></div>
+  <div class="empty"><span class="empty-symbol">◷</span><div><b>Новых событий пока нет</b><p>Подключи сервер и фильтры уведомлений.</p></div></div>
+</section>
+<section class="screen" data-screen="payday">
+  <p class="overline">МОНИТОРИНГ</p><h1>PAYDAY</h1>
+  <div class="server-card"><div><small>Выбранный сервер</small><h2 id="paydayServer">Не выбран</h2></div><button class="secondary" id="changeServer">Изменить</button></div>
+  <div class="section-head"><h2>Уведомления</h2><span id="subscriptionStatus" class="status">Выключены</span></div>
+  <div class="panel" id="filters"></div>
+  <button class="gold wide" id="saveFilters">Сохранить настройки</button>
+  <div class="section-head"><h2>Лента событий</h2><button id="refreshFeed" class="text-button">Обновить</button></div>
+  <div class="empty" id="feed"><span class="empty-symbol">◷</span><div><b>Нет подтверждённых событий</b><p>Источник PAYDAY ещё не подключён к этому предпросмотру.</p></div></div>
+</section>
+<section class="screen" data-screen="wheel">
+  <p class="overline">БОНУСЫ GOLDLINE</p><h1>Колесо удачи</h1>
+  <div class="wheelcard"><div class="wheel-meta"><span>Бесплатная попытка</span><b>15 МИН</b></div>
+    <div class="wheel-wrap"><div class="pointer"></div><div id="wheel" class="wheel"><div id="prizeLabels"></div><div class="hub">GL</div></div></div>
+    <div class="timerlabel" id="timerLabel">Попытка доступна</div><div class="timer" id="timer">00:00</div>
+    <button class="gold wide" id="spin">Крутить колесо</button><p class="fine" id="wheelDisclaimer">Тестовые GL. Без денег, оплаты и реальных призов.</p>
+  </div>
+  <div class="section-head"><h2>История вращений</h2></div><div class="panel" id="history"></div>
+</section>
+<section class="screen" data-screen="club">
+  <p class="overline">GOLDLINE CLUB</p><h1>Клуб участников</h1>
+  <div class="club-card"><span class="club-crown">♛</span><p class="overline">GOLDLINE</p><h2>VIP CLUB</h2><p>Твой статус, бонусы и доступ к будущим розыгрышам.</p><span id="clubStatus" class="badge">СТАНДАРТНЫЙ ДОСТУП</span></div>
+  <div class="panel"><div class="setting"><div><b>Баланс GL</b><small>Баллы за тестовые вращения</small></div><b class="gold-text" id="clubBalance">0 GL</b></div><div class="setting"><div><b>Розыгрыши</b><small>Активных розыгрышей пока нет</small></div><span class="muted">—</span></div></div>
+  <button class="gold wide" data-page="wheel">Открыть колесо</button>
+</section>
+<section class="screen" data-screen="profile">
+  <p class="overline">ЛИЧНЫЙ КАБИНЕТ</p><h1>Профиль</h1>
+  <div class="profile-card"><div class="big-avatar" id="bigAvatar">GL</div><h2 id="tgName">Гость GOLDLINE</h2><p id="tgId">Telegram не подключён</p><span class="badge">GOLDLINE MEMBER</span></div>
+  <div class="quickstats"><div><div class="stat-icon">◆</div><div><small>Баланс</small><b id="profileBalance">0 GL</b></div></div><div><div class="stat-icon">◉</div><div><small>Вращений</small><b id="spinCount">0</b></div></div></div>
+  <form id="profileForm" class="panel profile-form">
+  <label>Игровой ник<input id="nick" maxlength="32" placeholder="Name_Surname" autocomplete="off"></label>
+  <label>Игровой UID<input id="uid" maxlength="15" inputmode="numeric" placeholder="UID персонажа"></label>
+  <label>Сервер<select id="profileServer"></select></label>
+  <button class="gold wide" type="submit">Сохранить профиль</button></form>
+</section>
+<section class="screen" data-screen="settings">
+  <p class="overline">GOLDLINE</p><h1>Настройки</h1>
+  <div class="panel"><div class="setting"><div><b>Зимнее оформление</b><small>Анимированный снег</small></div><button class="switch" id="snowToggle" role="switch" aria-label="Анимированный снег"></button></div><div class="setting"><div><b>Вибрация</b><small>Отклик интерфейса в Telegram</small></div><button class="switch" id="hapticToggle" role="switch" aria-label="Вибрация"></button></div></div>
+  <div class="section-head"><h2>Связь</h2></div><div id="adminEntry" hidden><button class="gold wide" id="adminOpen">Управление PAYDAY</button></div><div class="panel"><a class="setting" href="https://t.me/payday_arz_bot" target="_blank" rel="noopener"><div><b>Telegram-бот</b><small>@payday_arz_bot</small></div><span>›</span></a><div class="setting"><div><b>Версия</b><small>ARZ GOLDLINE PAYDAY</small></div><b>2.0 preview</b></div></div>
+</section>
+</main>
+<nav class="bottom" aria-label="Навигация"><button data-page="home" class="active"><span>⌂</span>Главная</button><button data-page="payday"><span>◷</span>PAYDAY</button><button data-page="wheel"><span class="nav-wheel">◉</span>Колесо</button><button data-page="club"><span>♛</span>Клуб</button><button data-page="profile"><span>●</span>Профиль</button></nav>
+</div>
+<dialog id="serverDialog"><div class="dialog-head"><h2>Выбери сервер</h2><button class="iconbutton" id="closeDialog" aria-label="Закрыть">×</button></div><input type="search" id="serverSearch" placeholder="Номер сервера"><div id="serverList" class="server-list"></div></dialog>
+<dialog id="adminDialog"><div class="dialog-head"><h2>Новое событие</h2><button class="iconbutton" id="adminClose" aria-label="Закрыть">×</button></div><form id="adminForm" class="profile-form"><label>Сервер<select id="eventServer" required></select></label><label>Тип события<select id="eventCategory"><option value="payday">PAYDAY</option><option value="business">Бизнесы</option><option value="auction">Аукционы</option><option value="discount">Скидки</option></select></label><label>Подтверждённое событие<textarea id="eventMessage" maxlength="3500" required rows="6" placeholder="Текст события"></textarea></label><button class="gold wide" type="submit">Опубликовать и уведомить</button></form></dialog><div id="toast" role="status"></div>
+</body>
+</html>
