@@ -19,8 +19,8 @@ def call(method,body):
 bot=call("getMe",{})
 if bot.get("username","").lower()!="payday_arz_bot":
     sys.exit("This token is not for @payday_arz_bot. No changes made.")
-call("setMyName",{"name":"ARZ GOLDLINE PAYDAY"})
-call("setMyDescription",{"description":"ARZ GOLDLINE PAYDAY — уведомления по серверам Arizona RP, фильтры событий, личный кабинет, бесплатное колесо GOLDLINE."})
-call("setMyShortDescription",{"short_description":"PAYDAY • Серверы Arizona RP • GOLDLINE CLUB"})
-call("setChatMenuButton",{"menu_button":{"type":"web_app","text":"GOLDLINE","web_app":{"url":url}}})
+call("setMyName",{"name":"Arizona Payday"})
+call("setMyDescription",{"description":"Arizona Payday — уведомления по серверам Arizona RP, фильтры событий, личный кабинет, внутренние баллы без денежной стоимости, кейсы, тайники и награды."})
+call("setMyShortDescription",{"short_description":"PAYDAY • Серверы Arizona RP • PAYDAY CLUB"})
+call("setChatMenuButton",{"menu_button":{"type":"web_app","text":"PAYDAY","web_app":{"url":url}}})
 print("Name, description and Mini App menu configured for @payday_arz_bot.")

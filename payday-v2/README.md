@@ -1,12 +1,12 @@
-# ARZ GOLDLINE PAYDAY 2.0
+# Arizona Payday 2.1
 
 Original black-and-gold Telegram Mini App. Separate from the existing marketplace and legacy MoonLoader Lua client.
 
 ## What is implemented
 
-- Mobile interface, GOLDLINE wolf, animation, navigation, 36 numbered servers, snowfall toggle.
+- Mobile interface, original wolf, animation, navigation, 36 numbered servers, snowfall toggle.
 - Telegram WebApp initData signature verification (no initDataUnsafe trust).
-- Server-side profile, event subscriptions and GL balance in SQLite.
+- Server-side profile, event subscriptions and AP balance in SQLite.
 - Free spin (internal points only; no real-money prizes), server randomness and atomic 15-minute cooldown.
 - Admin-only event publication, ingestion API with a separate key, duplicate suppression, filtered bot DMs and optional group delivery.
 - Existing Lua script stays unchanged. No new polling consumer or webhook change.
@@ -46,14 +46,18 @@ Use the owner's admin panel to publish an observed report, or configure a truste
 {"source_id":"unique-real-report-id","server":32,"category":"payday","message":"Verified PAYDAY report"}
 ```
 
-The source must supply a stable unique ID, genuine server and only confirmed event content. Categories: payday, business, auction, discount. The legacy client currently sends to Telegram directly; transition to the ingestion endpoint is a separate integration step. The server does not guess a server, synthesize reports or claim continuous game monitoring.
+The source must supply a stable unique ID, genuine server and only confirmed event content. Categories: payday, business, auction, discount, case, stash, reward, news. All refer to confirmed public server reports. The legacy client currently sends to Telegram directly; transition to the ingestion endpoint is a separate integration step. The server does not guess a server, synthesize reports or claim continuous game monitoring.
 
-Events are persisted before delivery. The response includes counts of sent and failed DMs and group send status. Unsuccessful sends are not automatically retried in this version; add a persistent delivery queue before high-volume production. No auto-grant of real gifts or paid VIP access.
+Events are persisted before delivery. The response includes counts of sent and failed DMs and group send status. Unsuccessful sends are not automatically retried in this version; add a persistent delivery queue before high-volume production. No auto-grant of real gifts or paid VIP access. The app displays counts of received reports by category and time period (1, 7, 30 days), not player income or inferred server activity. `/api/events` supports category, days, limit and before ID for pagination; `/api/summary` reports actual stored counts and latest report time. A reused source ID with changed contents returns 409 rather than mislabeling a different report as a duplicate. The feed remains empty until reports arrive; an ingest key does not prove a live connection. Admin publication shows a confirmation and uses a stable source ID on retries. No production deployment or message sending was performed for this revision.
 
 ## Branding
 
-See GROUP.md. Use the wolf avatar, original GL visual language and approved group identity. Post actual updates only after confirming group and administrator access.
+See GROUP.md. Use the approved Arizona Payday avatar and original black-and-gold visual language. The former GOLDLINE avatar remains historical; do not apply it. Post actual updates only after confirming group and administrator access.
 
 ### Group setup
 
-Once the existing group is identified and bot access verified, run `python configure_group.py` (read-only dry run). With the owner's intention confirmed, `python configure_group.py --apply` applies title, description and avatar. Add `--pin` once for the welcome post; `--topics` only for a forum with no existing duplicate topics. The script verifies the exact existing bot and permissions before mutating the existing group. It never deletes or creates a replacement group. Topic creation and pinning must not be blindly retried after a partial failure.
+Once the existing group is identified and bot access verified, run `python configure_group.py` (read-only dry run). With the owner's intention confirmed, `python configure_group.py --apply --avatar /path/to/approved-arizona-payday.jpg` applies the description and approved avatar only to the exact group `Arizona Payday`. Existing unrelated groups are rejected. Add `--pin` once for the welcome post; `--topics` only for a forum with no existing duplicate topics. The script verifies the exact existing bot and permissions before mutating the existing group. It never deletes or creates a replacement group. Topic creation and pinning must not be blindly retried after a partial failure.
+
+### Optional mobile browser regression
+
+With Playwright and its Chromium browser installed (`pip install playwright && playwright install chromium`), run `python test_browser.py`. It uses an isolated temporary database and synthetic signed test identity, never a live token or Telegram messages. Set `PLAYWRIGHT_CHROMIUM_EXECUTABLE` only if using a separately installed Chromium.

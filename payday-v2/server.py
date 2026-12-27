@@ -1,4 +1,4 @@
-"""Standalone GOLDLINE PAYDAY Mini App. Never starts a Telegram polling consumer."""
+"""Standalone Arizona Payday Mini App. Never starts a Telegram polling consumer."""
 import hashlib
 import hmac
 import json
@@ -11,8 +11,7 @@ from urllib.parse import parse_qsl
 from urllib.request import Request, urlopen
 from contextlib import contextmanager
 
-from fastapi import FastAPI, Header, HTTPException
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi import FastAPI, Header, HTTPException, Query
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
@@ -24,10 +23,11 @@ GROUP_ID = os.getenv("PAYDAY_GROUP_ID", "")
 SERVER_COUNT = 36
 COOLDOWN_MS = 15 * 60 * 1000
 PRIZES = (5, 10, 15, 25, 5, 10, 50, 20)
-CATEGORIES = ("payday", "business", "auction", "discount")
-DEFAULT_FILTERS = {"payday": True, "business": False, "auction": False, "discount": False}
+CATEGORIES = ("payday", "business", "auction", "discount", "case", "stash", "reward", "news")
+DEFAULT_FILTERS = {key: key == "payday" for key in CATEGORIES}
+DAY_MS = 24 * 60 * 60 * 1000
 ROOT = Path(__file__).resolve().parent
-app = FastAPI(title="ARZ GOLDLINE PAYDAY", docs_url=None, redoc_url=None)
+app = FastAPI(title="Arizona Payday", docs_url=None, redoc_url=None)
 
 def now_ms():
     return int(time.time() * 1000)
@@ -108,7 +108,7 @@ def data(conn, user_id):
     history = [dict(r) for r in conn.execute(
         "SELECT amount,at FROM spins WHERE user_id=? ORDER BY id DESC LIMIT 100", (user_id,))]
     return {"nick": row["nick"], "uid": row["uid"], "server": row["server"],
-            "filters": json.loads(row["filters"]), "balance": row["balance"],
+            "filters": {**DEFAULT_FILTERS, **{k: v for k, v in json.loads(row["filters"]).items() if k in CATEGORIES}}, "balance": row["balance"],
             "lastSpin": row["last_spin"], "history": history, "snow": bool(row["snow"]),
             "haptics": bool(row["haptics"]), "admin": user_id in ADMIN_IDS}
 
@@ -145,13 +145,14 @@ def health():
 
 @app.get("/api/config")
 def config():
-    return {"goldline": True, "telegramConfigured": bool(TOKEN), "serverCount": SERVER_COUNT}
+    return {"app": "arizona-payday", "telegramConfigured": bool(TOKEN), "serverCount": SERVER_COUNT,
+            "categories": list(CATEGORIES), "sourceConfigured": bool(INGEST_KEY)}
 
 @app.get("/api/state")
 def get_state(x_telegram_init_data: str = Header(default="")):
     user = validate_init_data(x_telegram_init_data, TOKEN)
     with db(True) as conn:
-        return data(conn, user["id"])
+        return {**data(conn, user["id"]), "telegramUser": {"id": user["id"], "first_name": user.get("first_name", ""), "last_name": user.get("last_name", "")}}
 
 @app.put("/api/profile")
 def profile(p: Profile, x_telegram_init_data: str = Header(default="")):
@@ -181,27 +182,64 @@ def spin(x_telegram_init_data: str = Header(default="")):
         return award(conn, user["id"])
 
 @app.get("/api/events")
-def events(x_telegram_init_data: str = Header(default="")):
+def events(x_telegram_init_data: str = Header(default=""),
+           category: str = Query(default="all", max_length=20),
+           days: int = Query(default=7, ge=1, le=30),
+           limit: int = Query(default=30, ge=1, le=100),
+           before: int | None = Query(default=None, ge=1)):
+    """Selected server's actual observed reports. Filter independent of DM subscriptions."""
+    if category != "all" and category not in CATEGORIES:
+        raise HTTPException(400, "Неизвестная категория")
     user = validate_init_data(x_telegram_init_data, TOKEN)
     with db(True) as conn:
         row = ensure_user(conn, user["id"])
         if not row["server"]:
             return []
+        where = ["server=?", "at>=?"]
+        values = [row["server"], now_ms() - days * DAY_MS]
+        if category != "all":
+            where.append("category=?")
+            values.append(category)
+        if before is not None:
+            where.append("id<?")
+            values.append(before)
+        values.append(limit)
         return [dict(r) for r in conn.execute(
-            "SELECT server,category,message,at FROM events WHERE server=? ORDER BY at DESC LIMIT 30",
-            (row["server"],))]
+            "SELECT id,server,category,message,at FROM events WHERE " + " AND ".join(where) +
+            " ORDER BY id DESC LIMIT ?", values)]
+
+@app.get("/api/summary")
+def summary(x_telegram_init_data: str = Header(default=""), days: int = Query(default=7, ge=1, le=30)):
+    """Counts of received reports, not estimated income or server-wide activity."""
+    user = validate_init_data(x_telegram_init_data, TOKEN)
+    with db(True) as conn:
+        row = ensure_user(conn, user["id"])
+        counts = {key: 0 for key in CATEGORIES}
+        last = None
+        if row["server"]:
+            for entry in conn.execute("SELECT category,count(*) AS total FROM events WHERE server=? AND at>=? GROUP BY category",
+                                      (row["server"], now_ms() - days * DAY_MS)):
+                if entry["category"] in counts:
+                    counts[entry["category"]] = entry["total"]
+            last = conn.execute("SELECT max(at) FROM events WHERE server=?", (row["server"],)).fetchone()[0]
+        return {"server": row["server"], "days": days, "counts": counts,
+                "total": sum(counts.values()), "lastReceivedAt": last,
+                "sourceConfigured": bool(INGEST_KEY)}
 
 def publish(event):
     if event.category not in CATEGORIES or not event.message.strip():
         raise HTTPException(400, "Некорректное событие")
     with db(True) as conn:
-        if conn.execute("SELECT id FROM events WHERE source_id=?", (event.source_id,)).fetchone():
-            return {"duplicate": True, "sent": 0}
+        existing = conn.execute("SELECT server,category,message FROM events WHERE source_id=?", (event.source_id,)).fetchone()
+        if existing:
+            if (existing["server"], existing["category"], existing["message"]) != (event.server, event.category, event.message.strip()):
+                raise HTTPException(409, "Идентификатор уже принадлежит другому отчёту")
+            return {"duplicate": True, "sent": 0, "failed": 0, "groupSent": None}
         conn.execute("INSERT INTO events(source_id,server,category,message,at) VALUES(?,?,?,?,?)",
                      (event.source_id,event.server,event.category,event.message.strip(),now_ms()))
         targets = [r["id"] for r in conn.execute("SELECT id,filters FROM users WHERE server=?",
                    (event.server,)) if json.loads(r["filters"]).get(event.category)]
-    message = f"ARZ GOLDLINE PAYDAY | Сервер #{event.server:02}\n\n{event.message}"
+    message = f"Arizona Payday | Сервер #{event.server:02}\n\n{event.message}"
     sent = sum(send_message(target,message) for target in targets)
     group_ok = send_message(GROUP_ID,message) if GROUP_ID else None
     return {"duplicate": False, "sent": sent, "failed": len(targets)-sent, "groupSent": group_ok}

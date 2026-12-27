@@ -60,6 +60,40 @@ class BackendTests(unittest.TestCase):
             out=client.post("/api/ingest",headers={"X-Ingest-Key":"test-key"},json=event)
             self.assertEqual(out.json()["sent"],1)
             self.assertEqual(client.get("/api/events",headers=headers).json()[0]["message"],"Test")
+    def test_feed_categories_period_pagination_and_isolation(self):
+        with patch.object(server,"TOKEN","test-token"), patch.object(server,"ADMIN_IDS",{555}), patch.object(server,"INGEST_KEY","test-key"), patch.object(server,"send_message",return_value=True) as send, TestClient(server.app) as client:
+            headers={"X-Telegram-Init-Data":self.sign()}
+            other={"X-Telegram-Init-Data":self.sign(user=456)}
+            self.assertEqual(client.get("/api/config").json()["app"],"arizona-payday")
+            self.assertIn("case",client.get("/api/config").json()["categories"])
+            self.assertEqual(client.get("/api/state",headers=headers).json()["telegramUser"]["id"],123)
+            self.assertEqual(client.get("/api/summary",headers=headers).json()["total"],0)
+            client.put("/api/profile",headers=headers,json={"server":32,"filters":{"case":True,"payday":False,"garbage":True}})
+            client.put("/api/profile",headers=other,json={"server":31,"filters":{"case":True}})
+            for source_id,category,sv in [("c1","case",32),("c2","case",32),("s1","stash",32),("s2","case",31),("r1","reward",32)]:
+                r=client.post("/api/ingest",headers={"X-Ingest-Key":"test-key"},json={"source_id":source_id,"server":sv,"category":category,"message":source_id})
+                self.assertEqual(r.status_code,200)
+            self.assertEqual(send.call_count,3)
+            s=client.get("/api/summary?days=1",headers=headers).json()
+            self.assertEqual(s["total"],4)
+            self.assertEqual(s["counts"]["case"],2)
+            self.assertEqual(s["counts"]["stash"],1)
+            self.assertEqual(s["counts"]["reward"],1)
+            self.assertIsNotNone(s["lastReceivedAt"])
+            rows=client.get("/api/events?category=case&limit=1",headers=headers).json()
+            self.assertEqual(rows[0]["message"],"c2")
+            prev=client.get("/api/events?category=case&before="+str(rows[0]["id"]),headers=headers).json()
+            self.assertEqual([r["message"] for r in prev],["c1"])
+            self.assertEqual([r["message"] for r in client.get("/api/events",headers=other).json()],["s2"])
+            self.assertEqual(client.get("/api/events?category=bad",headers=headers).status_code,400)
+            self.assertEqual(client.get("/api/events?days=0",headers=headers).status_code,422)
+            self.assertEqual(client.get("/api/summary",headers={}).status_code,401)
+            with server.db(True) as conn:
+                conn.execute("UPDATE events SET at=? WHERE source_id='c1'",(server.now_ms()-2*server.DAY_MS,))
+            self.assertEqual(client.get("/api/summary?days=1",headers=headers).json()["counts"]["case"],1)
+            self.assertEqual(client.get("/api/summary?days=7",headers=headers).json()["counts"]["case"],2)
+            conflict=client.post("/api/ingest",headers={"X-Ingest-Key":"test-key"},json={"source_id":"c2","server":32,"category":"case","message":"Changed"})
+            self.assertEqual(conflict.status_code,409)
     def test_event_deduplication(self):
         e=server.Event(source_id="test",server=32,category="payday",message="Тест")
         self.assertFalse(server.publish(e)["duplicate"])
