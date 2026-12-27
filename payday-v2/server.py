@@ -19,7 +19,9 @@ TOKEN = os.getenv("PAYDAY_BOT_TOKEN", "").strip()
 DB = os.getenv("PAYDAY_DB_PATH", "payday.sqlite3")
 ADMIN_IDS = {int(v) for v in os.getenv("PAYDAY_ADMIN_IDS", "").split(",") if v.strip().isdigit()}
 INGEST_KEY = os.getenv("PAYDAY_INGEST_KEY", "")
-GROUP_ID = os.getenv("PAYDAY_GROUP_ID", "")
+GROUP_ID = os.getenv("PAYDAY_GROUP_ID", "").strip()
+TOPIC_MAP_RAW = os.getenv("PAYDAY_GROUP_TOPIC_IDS", "")
+DELIVERY_ENABLED = os.getenv("PAYDAY_ENABLE_DELIVERY", "").strip() == "1"
 SERVER_COUNT = 36
 COOLDOWN_MS = 15 * 60 * 1000
 PRIZES = (5, 10, 15, 25, 5, 10, 50, 20)
@@ -97,6 +99,50 @@ def startup():
     if os.getenv("RAILWAY_ENVIRONMENT") and (not TOKEN or not os.path.isabs(DB)):
         raise RuntimeError("Set PAYDAY_BOT_TOKEN and persistent PAYDAY_DB_PATH before deployment")
     init_db()
+    if DELIVERY_ENABLED:
+        verify_delivery_configuration()
+
+def group_topics(raw=None):
+    """An explicit category→forum topic mapping; never fall back to General."""
+    raw = TOPIC_MAP_RAW if raw is None else raw
+    try:
+        result = json.loads(raw)
+        if (not isinstance(result, dict) or set(result) != set(CATEGORIES)
+                or any(type(v) is not int or v <= 1 for v in result.values())):
+            raise ValueError()
+        return result
+    except (TypeError, ValueError):
+        raise RuntimeError("Set PAYDAY_GROUP_TOPIC_IDS to all eight category keys with verified topic IDs > 1") from None
+
+def telegram_request(method, body):
+    if not TOKEN:
+        return None
+    payload = json.dumps(body).encode()
+    try:
+        with urlopen(Request("https://api.telegram.org/bot" + TOKEN + "/" + method,
+                             data=payload, headers={"Content-Type": "application/json"}), timeout=10) as res:
+            data = json.load(res)
+            return data.get("result") if data.get("ok") else None
+    except Exception:
+        return None  # Never log URLs, tokens or chat identifiers.
+
+def verify_delivery_configuration():
+    """Read-only preflight; never sends test messages to real recipients."""
+    bot = telegram_request("getMe", {})
+    if not isinstance(bot, dict) or bot.get("username", "").lower() != "payday_arz_bot":
+        raise RuntimeError("Delivery requires the existing @payday_arz_bot token")
+    if GROUP_ID:
+        group_topics()
+        chat = telegram_request("getChat", {"chat_id": GROUP_ID})
+        if not isinstance(chat, dict) or chat.get("title") != "Arizona Payday" or chat.get("type") != "supergroup" or not chat.get("is_forum"):
+            raise RuntimeError("Configured group must be the exact Arizona Payday forum")
+        member = telegram_request("getChatMember", {"chat_id": GROUP_ID, "user_id": bot["id"]})
+        if not isinstance(member, dict) or member.get("status") not in ("creator", "administrator", "member", "restricted"):
+            raise RuntimeError("The bot is not a confirmed group member")
+        if member.get("status") == "restricted" and (not member.get("is_member") or not member.get("can_send_messages")):
+            raise RuntimeError("The bot cannot post in the configured group")
+        if member.get("status") == "member" and chat.get("permissions", {}).get("can_send_messages") is False:
+            raise RuntimeError("The bot cannot post in the configured group")
 
 def ensure_user(conn, user_id):
     conn.execute("INSERT OR IGNORE INTO users(id,filters) VALUES(?,?)",
@@ -126,16 +172,13 @@ class Event(BaseModel):
     category: str
     message: str = Field(min_length=1, max_length=3500)
 
-def send_message(chat, message):
-    if not TOKEN:
+def send_message(chat, message, thread_id=None):
+    if not DELIVERY_ENABLED:
         return False
-    payload = json.dumps({"chat_id": chat, "text": message}).encode()
-    try:
-        with urlopen(Request("https://api.telegram.org/bot" + TOKEN + "/sendMessage",
-                             data=payload, headers={"Content-Type": "application/json"}), timeout=10) as res:
-            return bool(json.load(res).get("ok"))
-    except Exception:
-        return False  # Never log URL or token.
+    body = {"chat_id": chat, "text": message}
+    if thread_id is not None:
+        body["message_thread_id"] = thread_id
+    return telegram_request("sendMessage", body) is not None
 
 @app.get("/health")
 def health():
@@ -146,7 +189,8 @@ def health():
 @app.get("/api/config")
 def config():
     return {"app": "arizona-payday", "telegramConfigured": bool(TOKEN), "serverCount": SERVER_COUNT,
-            "categories": list(CATEGORIES), "sourceConfigured": bool(INGEST_KEY)}
+            "categories": list(CATEGORIES), "sourceConfigured": bool(INGEST_KEY),
+            "deliveryEnabled": DELIVERY_ENABLED, "forumConfigured": bool(GROUP_ID and TOPIC_MAP_RAW)}
 
 @app.get("/api/state")
 def get_state(x_telegram_init_data: str = Header(default="")):
@@ -234,15 +278,26 @@ def publish(event):
         if existing:
             if (existing["server"], existing["category"], existing["message"]) != (event.server, event.category, event.message.strip()):
                 raise HTTPException(409, "Идентификатор уже принадлежит другому отчёту")
-            return {"duplicate": True, "sent": 0, "failed": 0, "groupSent": None}
+            return {"duplicate": True, "sent": 0, "failed": 0, "groupSent": None, "deliveryEnabled": DELIVERY_ENABLED}
         conn.execute("INSERT INTO events(source_id,server,category,message,at) VALUES(?,?,?,?,?)",
                      (event.source_id,event.server,event.category,event.message.strip(),now_ms()))
         targets = [r["id"] for r in conn.execute("SELECT id,filters FROM users WHERE server=?",
                    (event.server,)) if json.loads(r["filters"]).get(event.category)]
     message = f"Arizona Payday | Сервер #{event.server:02}\n\n{event.message}"
+    if not DELIVERY_ENABLED:
+        return {"duplicate": False, "sent": 0, "failed": 0, "groupSent": None, "deliveryEnabled": False}
     sent = sum(send_message(target,message) for target in targets)
-    group_ok = send_message(GROUP_ID,message) if GROUP_ID else None
-    return {"duplicate": False, "sent": sent, "failed": len(targets)-sent, "groupSent": group_ok}
+    group_ok = None
+    if GROUP_ID:
+        # Never route to the group's General topic by accident.
+        try:
+            thread_id = group_topics()[event.category]
+        except RuntimeError:
+            group_ok = False
+        else:
+            group_ok = send_message(GROUP_ID, message, thread_id)
+    return {"duplicate": False, "sent": sent, "failed": len(targets)-sent,
+            "groupSent": group_ok, "deliveryEnabled": True}
 
 @app.post("/api/admin/events")
 def admin_event(event: Event, x_telegram_init_data: str = Header(default="")):

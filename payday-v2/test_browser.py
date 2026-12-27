@@ -12,7 +12,7 @@ def signed(token):
     return urlencode(fields)
 
 with tempfile.TemporaryDirectory() as t:
-    os.environ.update(PAYDAY_DB_PATH=str(Path(t)/"db.sqlite"),PAYDAY_BOT_TOKEN="test-only",PAYDAY_INGEST_KEY="test-key",PAYDAY_ADMIN_IDS="")
+    os.environ.update(PAYDAY_DB_PATH=str(Path(t)/"db.sqlite"),PAYDAY_BOT_TOKEN="test-only",PAYDAY_INGEST_KEY="test-key",PAYDAY_ADMIN_IDS="",PAYDAY_ENABLE_DELIVERY="0",PAYDAY_GROUP_ID="",PAYDAY_GROUP_TOPIC_IDS="")
     server.DB=os.environ["PAYDAY_DB_PATH"]
     server.init_db()
     with server.db(True) as conn:
@@ -51,7 +51,7 @@ with tempfile.TemporaryDirectory() as t:
             page.get_by_role("switch",name="Кейсы").click()
             assert "несохранённые" in page.locator("#subscriptionStatus").inner_text()
             page.locator("#saveFilters").click()
-            page.wait_for_function("document.getElementById('subscriptionStatus').textContent === 'Подписки сохранены'")
+            page.wait_for_function("document.getElementById('subscriptionStatus').textContent === 'Сохранены · рассылка отключена'")
             page.locator(".bottom [data-page=profile]").click()
             page.locator("#nick").fill("Test_Nick")
             page.locator("#uid").fill("987")

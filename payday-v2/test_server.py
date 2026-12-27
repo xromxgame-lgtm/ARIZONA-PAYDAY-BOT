@@ -59,8 +59,9 @@ class BackendTests(unittest.TestCase):
             server.award(conn,123,1000000+server.COOLDOWN_MS)
             self.assertEqual(len(server.data(conn,123)["history"]),2)
     def test_http_api(self):
-        with patch.object(server,"TOKEN","test-token"), patch.object(server,"ADMIN_IDS",{555}), patch.object(server,"INGEST_KEY","test-key"), patch.object(server,"send_message",return_value=True), TestClient(server.app) as client:
+        with patch.object(server,"TOKEN","test-token"), patch.object(server,"ADMIN_IDS",{555}), patch.object(server,"INGEST_KEY","test-key"), patch.object(server,"send_message",return_value=True), patch.object(server,"verify_delivery_configuration"), patch.object(server,"DELIVERY_ENABLED",True), TestClient(server.app) as client:
             self.assertEqual(client.get("/health").status_code,200)
+            self.assertIn("<title>Arizona Payday</title>",client.get("/").text)
             self.assertEqual(client.get("/api/state").status_code,401)
             headers={"X-Telegram-Init-Data":self.sign()}
             self.assertEqual(client.get("/api/state",headers=headers).status_code,200)
@@ -74,7 +75,7 @@ class BackendTests(unittest.TestCase):
             self.assertEqual(out.json()["sent"],1)
             self.assertEqual(client.get("/api/events",headers=headers).json()[0]["message"],"Test")
     def test_feed_categories_period_pagination_and_isolation(self):
-        with patch.object(server,"TOKEN","test-token"), patch.object(server,"ADMIN_IDS",{555}), patch.object(server,"INGEST_KEY","test-key"), patch.object(server,"send_message",return_value=True) as send, TestClient(server.app) as client:
+        with patch.object(server,"TOKEN","test-token"), patch.object(server,"ADMIN_IDS",{555}), patch.object(server,"INGEST_KEY","test-key"), patch.object(server,"send_message",return_value=True) as send, patch.object(server,"verify_delivery_configuration"), patch.object(server,"DELIVERY_ENABLED",True), TestClient(server.app) as client:
             headers={"X-Telegram-Init-Data":self.sign()}
             other={"X-Telegram-Init-Data":self.sign(user=456)}
             self.assertEqual(client.get("/api/config").json()["app"],"arizona-payday")
@@ -107,6 +108,33 @@ class BackendTests(unittest.TestCase):
             self.assertEqual(client.get("/api/summary?days=7",headers=headers).json()["counts"]["case"],2)
             conflict=client.post("/api/ingest",headers={"X-Ingest-Key":"test-key"},json={"source_id":"c2","server":32,"category":"case","message":"Changed"})
             self.assertEqual(conflict.status_code,409)
+    def test_delivery_defaults_disabled_and_no_external_notification(self):
+        with patch.object(server,"DELIVERY_ENABLED",False), patch.object(server,"send_message") as send:
+            r=server.publish(server.Event(source_id="offline",server=32,category="case",message="Verified test"))
+            self.assertFalse(r["deliveryEnabled"])
+            self.assertEqual(r["sent"],0)
+            send.assert_not_called()
+    def test_forum_routing_and_preflight(self):
+        mapping={k:i+2 for i,k in enumerate(server.CATEGORIES)}
+        with self.assertRaises(RuntimeError): server.group_topics('{"payday":2}')
+        with self.assertRaises(RuntimeError): server.group_topics(json.dumps({k:1 for k in server.CATEGORIES}))
+        with patch.object(server,"GROUP_ID","test-forum"), patch.object(server,"TOPIC_MAP_RAW",json.dumps(mapping)), patch.object(server,"DELIVERY_ENABLED",True), patch.object(server,"send_message",return_value=True) as send:
+            with patch.object(server,"telegram_request",side_effect=[{"id":42,"username":"payday_arz_bot"},{"title":"Arizona Payday","type":"supergroup","is_forum":True},{"status":"member"}]) as call:
+                server.verify_delivery_configuration()
+                self.assertEqual([x.args[0] for x in call.call_args_list],["getMe","getChat","getChatMember"])
+            with patch.object(server,"telegram_request",side_effect=[{"id":42,"username":"payday_arz_bot"},{"title":"Arizona Payday | Сводки","type":"supergroup","is_forum":True}]):
+                with self.assertRaises(RuntimeError): server.verify_delivery_configuration()
+            with patch.object(server,"telegram_request",return_value={"id":42,"username":"OtherBot"}):
+                with self.assertRaises(RuntimeError): server.verify_delivery_configuration()
+            out=server.publish(server.Event(source_id="topic-demo",server=32,category="reward",message="Only test"))
+            self.assertTrue(out["groupSent"])
+            self.assertEqual(send.call_args.args[0],"test-forum")
+            self.assertEqual(send.call_args.args[2],mapping["reward"])
+            with patch.object(server,"TOPIC_MAP_RAW",""):
+                send.reset_mock()
+                out=server.publish(server.Event(source_id="topic-missing",server=32,category="reward",message="Only test"))
+                self.assertFalse(out["groupSent"])
+                send.assert_not_called()
     def test_event_deduplication(self):
         e=server.Event(source_id="test",server=32,category="payday",message="Тест")
         self.assertFalse(server.publish(e)["duplicate"])

@@ -46,7 +46,7 @@
     baseRender();
     const configured=state.server&&Object.values(state.filters).some(Boolean);
     const changed=canonical(profilePayload())!==savedProfile;
-    $("subscriptionStatus").textContent=changed?"Есть несохранённые настройки":configured?"Подписки сохранены":"Выключены";
+    $("subscriptionStatus").textContent=changed?"Есть несохранённые настройки":configured?(config.deliveryEnabled?"Подписки сохранены":"Сохранены · рассылка отключена"):"Выключены";
     $("subscriptionStatus").classList.toggle("on",Boolean(configured&&!changed));
     $("adminEntry").hidden=!state.admin;
     if(saving)document.querySelectorAll("#filters button,#snowToggle,#hapticToggle,#changeServer,#saveFilters,#profileForm input,#profileForm select,#profileForm button,#serverList button").forEach(el=>el.disabled=true);
@@ -72,7 +72,7 @@
   };
   $("saveFilters").onclick=async()=>{
     if(!state.server){toast("Выбери сервер");return}
-    try{await persist();await refreshAll();toast("Подписки сохранены")}catch(e){toast(e.message)}
+    try{await persist();await refreshAll();toast(config.deliveryEnabled?"Подписки сохранены":"Подписки сохранены; рассылка пока отключена")}catch(e){toast(e.message)}
   };
   $("snowToggle").onclick=async()=>{
     const previous=state.snow;state.snow=!state.snow;updateSnow();render();
@@ -181,7 +181,7 @@
     try{
       const r=await api("admin/events","POST",{source_id:pendingEvent.id,...event});
       pendingEvent=null;$("adminDialog").close();$("eventMessage").value="";await refreshAll();
-      toast(r.duplicate?"Отчёт уже принят. Повторная рассылка не запускалась.":"Отчёт принят. Доставлено: "+r.sent+", ошибок: "+r.failed+(r.groupSent===false?". В группу не доставлен.":""));
+      toast(r.duplicate?"Отчёт уже принят. Повторная рассылка не запускалась.":!r.deliveryEnabled?"Отчёт сохранён, рассылка отключена.":"Отчёт принят. Доставлено: "+r.sent+", ошибок: "+r.failed+(r.groupSent===false?". В группу не доставлен.":""));
     }catch(e){toast(e.message)}finally{button.disabled=false}
   };
   render();updateSnow();gate.remove();await refreshAll();
