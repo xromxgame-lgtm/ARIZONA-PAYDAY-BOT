@@ -4,6 +4,7 @@ import json
 import tempfile
 import time
 import unittest
+import re
 from pathlib import Path
 from urllib.parse import urlencode
 from concurrent.futures import ThreadPoolExecutor
@@ -25,6 +26,18 @@ class BackendTests(unittest.TestCase):
         key=hmac.new(b"WebAppData",token.encode(),hashlib.sha256).digest()
         fields["hash"]=hmac.new(key,check.encode(),hashlib.sha256).hexdigest()
         return urlencode(fields)
+    def test_entrypoint_contract(self):
+        html=(server.ROOT/"miniapp"/"index.html").read_text(encoding="utf8")
+        self.assertIn("<title>Arizona Payday</title>",html)
+        self.assertNotIn("GOLDLINE",html)
+        ids=re.findall(r'\bid="([^"]+)"',html)
+        self.assertEqual(len(ids),len(set(ids)))
+        for script in ("app.js","live.js"):
+            self.assertIn('src="'+script+'"',html)
+            js=(server.ROOT/"miniapp"/script).read_text(encoding="utf8")
+            refs=re.findall(r'\$\("([^"]+)"\)',js)
+            self.assertFalse(set(refs)-set(ids),(script,set(refs)-set(ids)))
+        self.assertIn('id="loadMore"',html)
     def test_auth(self):
         value=self.sign()
         self.assertEqual(server.validate_init_data(value,"test-token")["id"],123)

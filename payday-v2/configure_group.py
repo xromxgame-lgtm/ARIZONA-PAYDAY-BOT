@@ -9,7 +9,7 @@ from urllib.request import Request, urlopen
 
 parser=argparse.ArgumentParser()
 parser.add_argument("--avatar",help="Explicit path to the approved Arizona Payday JPEG")
-parser.add_argument("--apply",action="store_true",help="Set title, description and avatar")
+parser.add_argument("--apply",action="store_true",help="Set description and explicit approved avatar on the exact existing group")
 parser.add_argument("--pin",action="store_true",help="Also send and pin one welcome message")
 parser.add_argument("--topics",action="store_true",help="Also create new topics; only run once on an empty forum")
 args=parser.parse_args()
@@ -47,11 +47,11 @@ if chat.get("title") != "Arizona Payday":
     sys.exit("Exact new group title Arizona Payday is required. Existing groups are not renamed.")
 avatar=Path(args.avatar) if args.avatar else None
 if args.apply and (not avatar or not avatar.is_file()): sys.exit("Specify --avatar with the approved Arizona Payday JPEG")
-print("Group:", chat["title"], chat["id"], "| New title:",title)
+print("Group:", chat["title"], chat["id"], "| Required title:",title)
 print("Bot admin rights verified. Explicit avatar:",avatar.name if avatar else "not supplied; dry run only")
 if not args.apply: sys.exit("Dry-run only. Run with --apply to change branding.")
 call("setChatDescription",{"chat_id":chat["id"],"description":desc})
-boundary="----goldline"+uuid.uuid4().hex
+boundary="----arizonapayday"+uuid.uuid4().hex
 parts=[f"--{boundary}\r\nContent-Disposition: form-data; name=\"chat_id\"\r\n\r\n{chat['id']}\r\n".encode(),
        f"--{boundary}\r\nContent-Disposition: form-data; name=\"photo\"; filename=\"telegram-avatar.jpg\"\r\nContent-Type: image/jpeg\r\n\r\n".encode(),
        avatar.read_bytes(),f"\r\n--{boundary}--\r\n".encode()]
